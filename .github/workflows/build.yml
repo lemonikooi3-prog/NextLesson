@@ -14,6 +14,12 @@ jobs:
       - name: Unpack project
         run: unzip -o NextLesson_8A_v1.4*.zip -x ".github/*"
 
+      - name: Fix application icon
+        run: |
+          sed -i 's| android:icon="@drawable/widget_bg"||' app/src/main/AndroidManifest.xml
+          sed -i 's/versionCode 5/versionCode 6/' app/build.gradle
+          sed -i "s/versionName '1.4'/versionName '1.5'/" app/build.gradle
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -27,6 +33,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: NextLesson-APK
+          name: NextLesson-APK-Fixed
           path: app/build/outputs/apk/debug/app-debug.apk
+
 
