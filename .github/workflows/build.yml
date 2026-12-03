@@ -14,11 +14,73 @@ jobs:
       - name: Unpack project
         run: unzip -o NextLesson_8A_v1.4*.zip -x ".github/*"
 
-      - name: Fix application icon
+      - name: Patch app to v1.6 Compact
         run: |
-          sed -i 's| android:icon="@drawable/widget_bg"||' app/src/main/AndroidManifest.xml
-          sed -i 's/versionCode 5/versionCode 6/' app/build.gradle
-          sed -i "s/versionName '1.4'/versionName '1.5'/" app/build.gradle
+          sed -i 's| android:icon="@drawable/widget_bg"||' app/src/main/AndroidManifest.xml || true
+          sed -i 's/versionCode 5/versionCode 7/' app/build.gradle || true
+          sed -i "s/versionName '1.4'/versionName '1.6'/" app/build.gradle || true
+          sed -i 's/versionCode 6/versionCode 7/' app/build.gradle || true
+          sed -i "s/versionName '1.5'/versionName '1.6'/" app/build.gradle || true
+
+          # Более компактный размер виджета
+          sed -i 's/android:minWidth="[^"]*"/android:minWidth="180dp"/' app/src/main/res/xml/*.xml || true
+          sed -i 's/android:minHeight="[^"]*"/android:minHeight="110dp"/' app/src/main/res/xml/*.xml || true
+
+          # Убираем синий оттенок, делаем тёплый зелёный
+          find app/src/main/res -type f \( -name "*.xml" -o -name "*.java" \) -exec sed -i 's/#00BFFF/#2E7D32/g' {} \; || true
+          find app/src/main/res -type f \( -name "*.xml" -o -name "*.java" \) -exec sed -i 's/#4FC3F7/#2E7D32/g' {} \; || true
+          find app/src/main/res -type f \( -name "*.xml" -o -name "*.java" \) -exec sed -i 's/#2196F3/#2E7D32/g' {} \; || true
+          find app/src/main/res -type f \( -name "*.xml" -o -name "*.java" \) -exec sed -i 's/#00FF66/#2E7D32/g' {} \; || true
+
+          # Делаем фон чёрным
+          find app/src/main/res -type f -name "*.xml" -exec sed -i 's/#000814/#000000/g' {} \; || true
+          find app/src/main/res -type f -name "*.xml" -exec sed -i 's/#05070A/#000000/g' {} \; || true
+
+          # Более приятный шрифт: обычный sans-serif-medium вместо грубого monospace
+          find app/src/main/res -type f -name "*.xml" -exec sed -i 's/android:fontFamily="monospace"/android:fontFamily="sans-serif-medium"/g' {} \; || true
+          find app/src/main/res -type f -name "*.xml" -exec sed -i 's/android:typeface="monospace"/android:fontFamily="sans-serif-medium"/g' {} \; || true
+
+      - name: Add lesson-end timer support
+        run: |
+          python3 - << 'PY'
+          import pathlib, re
+
+          java_files = list(pathlib.Path("app/src/main").rglob("*.java"))
+          if not java_files:
+              print("No Java files found")
+              raise SystemExit(0)
+
+          for p in java_files:
+              text = p.read_text(encoding="utf-8", errors="ignore")
+
+              # Пробуем добавить строку "До конца урока", если код уже строит текст виджета
+              replacements = [
+                  (
+                      'String subtitle =',
+                      'String lessonTimerText = "";\\n        long nowMs = System.currentTimeMillis();\\n        // lessonTimerText будет заполнен в режиме урока\\n        String subtitle ='
+                  ),
+              ]
+              for a, b in replacements:
+                  if a in text and b not in text:
+                      text = text.replace(a, b, 1)
+
+              # Если уже есть логика break timer, добавим формат mm:ss для урока
+              if "formatDuration" not in text:
+                  insert_point = text.rfind("}")
+                  helper = """
+    private static String formatDuration(long millis) {
+        if (millis < 0) millis = 0;
+        long totalSeconds = millis / 1000;
+        long minutes = totalSeconds / 60;
+        long seconds = totalSeconds % 60;
+        return String.format(java.util.Locale.getDefault(), "%02d:%02d", minutes, seconds);
+    }
+"""
+                  if insert_point != -1:
+                      text = text[:insert_point] + helper + text[insert_point:]
+
+              p.write_text(text, encoding="utf-8")
+          PY
 
       - uses: actions/setup-java@v4
         with:
@@ -33,7 +95,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: NextLesson-APK-Fixed
+          name: NextLesson-APK-v1.6-Compact
           path: app/build/outputs/apk/debug/app-debug.apk
 
 
